@@ -1201,14 +1201,21 @@
                   </div>
                 </div>
 
-                <!-- Banner/Foto Principal -->
-                <div class="relative aspect-[1.91/1] bg-surface-container-high rounded-lg overflow-hidden border border-outline-variant/50">
-                  <img id="im-vitrine" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="Banner da Oferta" class="w-full h-full object-cover hidden">
-                  <div id="ph-vitrine" class="w-full h-full flex flex-col items-center justify-center text-outline text-center p-2">
-                    <span class="material-symbols-outlined text-2xl mb-0.5">image</span>
-                    <span class="text-[11px]">Foto da Oferta</span>
+                <!-- Banner/Foto Principal (Formato 1:1) -->
+                <div class="space-y-2">
+                  <div id="vitrine-image-wrapper" class="relative aspect-square bg-surface-container-high rounded-lg overflow-hidden border border-outline-variant/50 select-none">
+                    <img id="im-vitrine" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="Banner da Oferta" class="w-full h-full object-cover hidden transition-transform duration-200">
+                    <div id="ph-vitrine" class="w-full h-full flex flex-col items-center justify-center text-outline text-center p-2">
+                      <span class="material-symbols-outlined text-2xl mb-0.5">image</span>
+                      <span class="text-[11px]">Foto da Oferta (1:1)</span>
+                    </div>
+                    <span id="vitrine-badge-desconto" class="hidden absolute top-2 left-2 bg-error text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs z-10">-30%</span>
+                    <button type="button" id="btn-vitrine-zoom" class="hidden absolute bottom-2 right-2 w-8 h-8 rounded-full bg-slate-900/75 hover:bg-slate-900/90 text-white border border-white/25 backdrop-blur-xs flex items-center justify-center shadow-md transition-all active:scale-95 cursor-zoom-in z-10" aria-label="Ampliar imagem da prévia" title="Ampliar imagem">
+                      <span class="material-symbols-outlined text-[18px]">zoom_in</span>
+                    </button>
                   </div>
-                  <span id="vitrine-badge-desconto" class="hidden absolute top-2 left-2 bg-error text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-xs">-30%</span>
+                  <!-- Miniaturas 1:1 do Carrossel na Prévia -->
+                  <div id="vitrine-preview-thumbs" class="hidden flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
                 </div>
 
                 <!-- Título e Descrição -->
@@ -2560,6 +2567,42 @@
         </button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- MODAL: LIGHTBOX DE AMPLIAÇÃO DA PRÉVIA DA PÁGINA DE OFERTA -->
+  <div id="modal-vitrine-lightbox" role="dialog" aria-modal="true" aria-label="Visualizador de imagem ampliada da oferta" class="fixed inset-0 z-[70] hidden flex-col justify-between bg-slate-950/95 backdrop-blur-md text-white select-none" style="touch-action:none;">
+    <div class="flex items-center justify-between px-4 py-3 shrink-0 z-10">
+      <div id="vitrine-lb-counter" class="text-xs font-bold bg-white/12 border border-white/15 px-3 py-1.5 rounded-full">1 / 1</div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="vitrine-lb-zoom-out" class="w-9 h-9 rounded-full bg-white/12 hover:bg-white/24 border border-white/20 flex items-center justify-center transition-all active:scale-95" aria-label="Reduzir zoom" title="Reduzir zoom">
+          <span class="material-symbols-outlined text-lg">remove</span>
+        </button>
+        <button type="button" id="vitrine-lb-zoom-reset" class="h-9 min-w-[52px] px-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold transition-all" title="Resetar zoom">100%</button>
+        <button type="button" id="vitrine-lb-zoom-in" class="w-9 h-9 rounded-full bg-white/12 hover:bg-white/24 border border-white/20 flex items-center justify-center transition-all active:scale-95" aria-label="Aumentar zoom" title="Aumentar zoom">
+          <span class="material-symbols-outlined text-lg">add</span>
+        </button>
+        <button type="button" id="vitrine-lb-close" class="w-9 h-9 rounded-full bg-white/12 hover:bg-white/24 border border-white/20 flex items-center justify-center transition-all active:scale-95" aria-label="Fechar ampliação" title="Fechar (ESC)">
+          <span class="material-symbols-outlined text-lg">close</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="vitrine-lb-stage" class="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden px-4 py-2">
+      <button type="button" id="vitrine-lb-prev" class="hidden absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/75 hover:bg-slate-900/95 border border-white/20 flex items-center justify-center z-10 transition-all active:scale-95" aria-label="Foto anterior" title="Foto anterior">
+        <span class="material-symbols-outlined text-xl">chevron_left</span>
+      </button>
+      <div id="vitrine-lb-wrap" class="w-full h-full flex items-center justify-center overflow-hidden">
+        <img id="vitrine-lb-img" src="" alt="Imagem ampliada da oferta" class="max-w-full max-h-full object-contain rounded-lg transition-transform duration-150 ease-out cursor-zoom-in" draggable="false" style="will-change:transform;">
+      </div>
+      <button type="button" id="vitrine-lb-next" class="hidden absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/75 hover:bg-slate-900/95 border border-white/20 flex items-center justify-center z-10 transition-all active:scale-95" aria-label="Próxima foto" title="Próxima foto">
+        <span class="material-symbols-outlined text-xl">chevron_right</span>
+      </button>
+    </div>
+
+    <div class="px-4 pt-2 pb-4 flex flex-col items-center gap-2 shrink-0 z-10">
+      <div id="vitrine-lb-thumbs" class="hidden flex items-center justify-center gap-2 max-w-full overflow-x-auto py-0.5 px-1"></div>
+      <p id="vitrine-lb-hint" class="text-[11px] text-white/65 text-center">Toque duas vezes ou use + / − para dar zoom</p>
     </div>
   </div>
 

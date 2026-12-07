@@ -16,6 +16,7 @@ const state = {
   tipoDestino: 'whatsapp', // 'whatsapp' | 'url'
   tipoLink: 'direto', // 'direto' | 'vitrine'
   fotosExtrasVitrine: [],
+  vitrinePreviewFotoIdx: 0,
   estatisticas: {},
   linkEditando: null,
   arquivoBlob: null,
@@ -180,8 +181,11 @@ const el = {
   pdSocial: document.getElementById('pd-social'),
   socialCardHost: document.getElementById('social-card-host'),
 
+  vitrineImageWrapper: document.getElementById('vitrine-image-wrapper'),
   imVitrine: document.getElementById('im-vitrine'),
   phVitrine: document.getElementById('ph-vitrine'),
+  btnVitrineZoom: document.getElementById('btn-vitrine-zoom'),
+  vitrinePreviewThumbs: document.getElementById('vitrine-preview-thumbs'),
   ptVitrine: document.getElementById('pt-vitrine'),
   pdVitrine: document.getElementById('pd-vitrine'),
   vitrineAvatarImg: document.getElementById('vitrine-avatar-img'),
@@ -195,6 +199,21 @@ const el = {
   vitrineBlocoBeneficios: document.getElementById('vitrine-bloco-beneficios'),
   vitrineListaBeneficios: document.getElementById('vitrine-lista-beneficios'),
   vitrineBtnLabel: document.getElementById('vitrine-btn-label'),
+
+  // Lightbox da Prévia da Página de Oferta
+  modalVitrineLightbox: document.getElementById('modal-vitrine-lightbox'),
+  vitrineLbCounter: document.getElementById('vitrine-lb-counter'),
+  vitrineLbZoomOut: document.getElementById('vitrine-lb-zoom-out'),
+  vitrineLbZoomReset: document.getElementById('vitrine-lb-zoom-reset'),
+  vitrineLbZoomIn: document.getElementById('vitrine-lb-zoom-in'),
+  vitrineLbClose: document.getElementById('vitrine-lb-close'),
+  vitrineLbStage: document.getElementById('vitrine-lb-stage'),
+  vitrineLbWrap: document.getElementById('vitrine-lb-wrap'),
+  vitrineLbImg: document.getElementById('vitrine-lb-img'),
+  vitrineLbPrev: document.getElementById('vitrine-lb-prev'),
+  vitrineLbNext: document.getElementById('vitrine-lb-next'),
+  vitrineLbThumbs: document.getElementById('vitrine-lb-thumbs'),
+  vitrineLbHint: document.getElementById('vitrine-lb-hint'),
 
   // Box Sucesso Inline
   res: document.getElementById('res'),
@@ -1691,6 +1710,7 @@ function prepararFormularioNovo() {
 
   // Reset dos campos da Página de Oferta (Vitrine)
   state.fotosExtrasVitrine = [];
+  state.vitrinePreviewFotoIdx = 0;
   if (el.inputPrecoDe) el.inputPrecoDe.value = '';
   if (el.inputPrecoPor) el.inputPrecoPor.value = '';
   if (el.inputCondicaoPagamento) el.inputCondicaoPagamento.value = '';
@@ -1905,6 +1925,7 @@ async function prepararFormularioEdicao(id) {
   } catch (_) {
     state.fotosExtrasVitrine = [];
   }
+  state.vitrinePreviewFotoIdx = 0;
   renderizarFotosExtrasVitrine();
 
   switchTipoLink(link.tipo_link || 'direto');
@@ -2170,21 +2191,365 @@ function atualizarLivePreview() {
   const ctaTxt = (el.inputCtaLabel && el.inputCtaLabel.value.trim()) || 'Pedir pelo WhatsApp';
   if (el.vitrineBtnLabel) el.vitrineBtnLabel.textContent = ctaTxt;
 
-  // Imagem no preview da Vitrine
-  if (el.im && !el.im.classList.contains('hidden') && el.im.src) {
-    if (el.imVitrine) {
-      el.imVitrine.src = el.im.src;
-      el.imVitrine.classList.remove('hidden');
+  // Imagem e Carrossel 1:1 no preview da Vitrine
+  renderizarPreviewGaleriaVitrine();
+}
+
+function obterFotosPreviewVitrine() {
+  const fotos = [];
+  if (el.im && !el.im.classList.contains('hidden') && el.im.src && !el.im.src.startsWith('data:image/svg+xml')) {
+    fotos.push(el.im.src);
+  }
+  const extras = Array.isArray(state.fotosExtrasVitrine) ? state.fotosExtrasVitrine : [];
+  for (const fotoPath of extras) {
+    const url = resolverUrlImagem(fotoPath);
+    if (url && !fotos.includes(url)) {
+      fotos.push(url);
     }
-    if (el.phVitrine) el.phVitrine.classList.add('hidden');
-  } else {
+  }
+  return fotos;
+}
+
+function renderizarPreviewGaleriaVitrine() {
+  const fotos = obterFotosPreviewVitrine();
+
+  if (fotos.length === 0) {
+    state.vitrinePreviewFotoIdx = 0;
     if (el.imVitrine) {
       el.imVitrine.classList.add('hidden');
       el.imVitrine.src = '';
     }
     if (el.phVitrine) el.phVitrine.classList.remove('hidden');
+    if (el.btnVitrineZoom) el.btnVitrineZoom.classList.add('hidden');
+    if (el.vitrineImageWrapper) {
+      el.vitrineImageWrapper.classList.remove('cursor-zoom-in');
+    }
+    if (el.vitrinePreviewThumbs) {
+      el.vitrinePreviewThumbs.innerHTML = '';
+      el.vitrinePreviewThumbs.classList.add('hidden');
+    }
+    return;
+  }
+
+  if (state.vitrinePreviewFotoIdx < 0 || state.vitrinePreviewFotoIdx >= fotos.length) {
+    state.vitrinePreviewFotoIdx = 0;
+  }
+
+  const fotoAtual = fotos[state.vitrinePreviewFotoIdx];
+  if (el.imVitrine) {
+    el.imVitrine.src = fotoAtual;
+    el.imVitrine.classList.remove('hidden');
+  }
+  if (el.phVitrine) el.phVitrine.classList.add('hidden');
+  if (el.btnVitrineZoom) el.btnVitrineZoom.classList.remove('hidden');
+  if (el.vitrineImageWrapper) {
+    el.vitrineImageWrapper.classList.add('cursor-zoom-in');
+  }
+
+  if (el.vitrinePreviewThumbs) {
+    if (fotos.length > 1) {
+      el.vitrinePreviewThumbs.innerHTML = fotos.map((url, idx) => {
+        const ativo = idx === state.vitrinePreviewFotoIdx;
+        return `
+          <button type="button" data-vitrine-thumb-idx="${idx}" class="vitrine-preview-thumb-btn w-11 h-11 aspect-square rounded-lg overflow-hidden border-2 shrink-0 transition-all bg-surface-container-high ${ativo ? 'border-primary ring-2 ring-primary/20' : 'border-outline-variant/60 opacity-75 hover:opacity-100'}" aria-label="Ver foto ${idx + 1} na prévia">
+            <img src="${escapeHtml(url)}" alt="Miniatura ${idx + 1}" class="w-full h-full object-cover block">
+          </button>
+        `;
+      }).join('');
+      el.vitrinePreviewThumbs.classList.remove('hidden');
+    } else {
+      el.vitrinePreviewThumbs.innerHTML = '';
+      el.vitrinePreviewThumbs.classList.add('hidden');
+    }
   }
 }
+
+// Controlador do Lightbox de Ampliação na Prévia da Página de Oferta
+(function initVitrinePreviewLightbox() {
+  const modal = el.modalVitrineLightbox;
+  const lbImg = el.vitrineLbImg;
+  const lbStage = el.vitrineLbStage;
+  const lbWrap = el.vitrineLbWrap;
+  if (!modal || !lbImg || !lbStage) return;
+
+  let lbFotos = [];
+  let lbIdx = 0;
+  let scale = 1;
+  let tx = 0;
+  let ty = 0;
+  let isDragging = false;
+  let startX = 0;
+  let startY = 0;
+  let origTx = 0;
+  let origTy = 0;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let swipeActive = false;
+  let lastTapTime = 0;
+  let pinchStartDist = 0;
+  let pinchStartScale = 1;
+
+  function clampOffset() {
+    if (scale <= 1) {
+      tx = 0;
+      ty = 0;
+      return;
+    }
+    const maxX = (lbImg.clientWidth * (scale - 1)) / 2 + 40;
+    const maxY = (lbImg.clientHeight * (scale - 1)) / 2 + 40;
+    tx = Math.max(-maxX, Math.min(maxX, tx));
+    ty = Math.max(-maxY, Math.min(maxY, ty));
+  }
+
+  function aplicarTransform(semTransicao) {
+    clampOffset();
+    lbImg.style.transition = semTransicao ? 'none' : 'transform 0.16s ease-out';
+    lbImg.style.cursor = semTransicao ? 'grabbing' : (scale > 1 ? 'grab' : 'zoom-in');
+    lbImg.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+    if (el.vitrineLbZoomReset) {
+      el.vitrineLbZoomReset.textContent = `${Math.round(scale * 100)}%`;
+    }
+  }
+
+  function resetarZoom() {
+    scale = 1;
+    tx = 0;
+    ty = 0;
+    aplicarTransform(false);
+  }
+
+  function ajustarZoom(novoScale) {
+    scale = Math.max(1, Math.min(3.5, Math.round(novoScale * 100) / 100));
+    if (scale <= 1.01) {
+      scale = 1;
+      tx = 0;
+      ty = 0;
+    }
+    aplicarTransform(false);
+  }
+
+  function mostrarFoto(idx) {
+    if (!lbFotos.length) return;
+    lbIdx = ((idx % lbFotos.length) + lbFotos.length) % lbFotos.length;
+    lbImg.src = lbFotos[lbIdx];
+    resetarZoom();
+
+    if (el.vitrineLbCounter) {
+      el.vitrineLbCounter.textContent = `${lbIdx + 1} / ${lbFotos.length}`;
+    }
+    if (el.vitrineLbPrev) el.vitrineLbPrev.classList.toggle('hidden', lbFotos.length <= 1);
+    if (el.vitrineLbNext) el.vitrineLbNext.classList.toggle('hidden', lbFotos.length <= 1);
+    if (el.vitrineLbHint) {
+      el.vitrineLbHint.textContent = lbFotos.length > 1
+        ? 'Toque duas vezes ou use + / − para dar zoom · Deslize para trocar de foto'
+        : 'Toque duas vezes ou use + / − para dar zoom';
+    }
+    if (el.vitrineLbThumbs) {
+      if (lbFotos.length > 1) {
+        el.vitrineLbThumbs.innerHTML = lbFotos.map((url, i) => `
+          <button type="button" data-lb-thumb-idx="${i}" class="w-11 h-11 aspect-square rounded-lg overflow-hidden border-2 shrink-0 transition-all ${i === lbIdx ? 'border-white opacity-100 scale-105' : 'border-white/25 opacity-60 hover:opacity-90'}" aria-label="Ir para foto ${i + 1}">
+            <img src="${escapeHtml(url)}" alt="Miniatura ${i + 1}" class="w-full h-full object-cover block">
+          </button>
+        `).join('');
+        el.vitrineLbThumbs.classList.remove('hidden');
+      } else {
+        el.vitrineLbThumbs.innerHTML = '';
+        el.vitrineLbThumbs.classList.add('hidden');
+      }
+    }
+
+    state.vitrinePreviewFotoIdx = lbIdx;
+    renderizarPreviewGaleriaVitrine();
+  }
+
+  function abrirLightboxPrevia(idxInicial) {
+    lbFotos = obterFotosPreviewVitrine();
+    if (!lbFotos.length) return;
+    mostrarFoto(typeof idxInicial === 'number' ? idxInicial : state.vitrinePreviewFotoIdx);
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function fecharLightboxPrevia() {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    document.body.style.overflow = '';
+    resetarZoom();
+  }
+
+  if (el.vitrinePreviewThumbs) {
+    el.vitrinePreviewThumbs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.vitrine-preview-thumb-btn');
+      if (!btn) return;
+      const idx = Number(btn.dataset.vitrineThumbIdx);
+      if (!isNaN(idx)) {
+        state.vitrinePreviewFotoIdx = idx;
+        renderizarPreviewGaleriaVitrine();
+      }
+    });
+  }
+
+  if (el.btnVitrineZoom) {
+    el.btnVitrineZoom.addEventListener('click', (e) => {
+      e.stopPropagation();
+      abrirLightboxPrevia(state.vitrinePreviewFotoIdx);
+    });
+  }
+
+  if (el.vitrineImageWrapper) {
+    el.vitrineImageWrapper.addEventListener('click', () => {
+      if (obterFotosPreviewVitrine().length > 0) {
+        abrirLightboxPrevia(state.vitrinePreviewFotoIdx);
+      }
+    });
+  }
+
+  if (el.vitrineLbClose) el.vitrineLbClose.addEventListener('click', fecharLightboxPrevia);
+  if (el.vitrineLbPrev) el.vitrineLbPrev.addEventListener('click', (e) => { e.stopPropagation(); mostrarFoto(lbIdx - 1); });
+  if (el.vitrineLbNext) el.vitrineLbNext.addEventListener('click', (e) => { e.stopPropagation(); mostrarFoto(lbIdx + 1); });
+  if (el.vitrineLbZoomIn) el.vitrineLbZoomIn.addEventListener('click', (e) => { e.stopPropagation(); ajustarZoom(scale + 0.5); });
+  if (el.vitrineLbZoomOut) el.vitrineLbZoomOut.addEventListener('click', (e) => { e.stopPropagation(); ajustarZoom(scale - 0.5); });
+  if (el.vitrineLbZoomReset) el.vitrineLbZoomReset.addEventListener('click', (e) => { e.stopPropagation(); resetarZoom(); });
+
+  if (el.vitrineLbThumbs) {
+    el.vitrineLbThumbs.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-lb-thumb-idx]');
+      if (!btn) return;
+      e.stopPropagation();
+      mostrarFoto(Number(btn.dataset.lbThumbIdx || 0));
+    });
+  }
+
+  lbStage.addEventListener('click', (e) => {
+    if (e.target === lbStage || e.target === lbWrap) {
+      fecharLightboxPrevia();
+    }
+  });
+
+  lbImg.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+    if (scale > 1) resetarZoom();
+    else ajustarZoom(2);
+  });
+
+  lbStage.addEventListener('wheel', (e) => {
+    if (modal.classList.contains('hidden')) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.35 : -0.35;
+    ajustarZoom(scale + delta);
+  }, { passive: false });
+
+  lbImg.addEventListener('mousedown', (e) => {
+    if (scale <= 1) return;
+    e.preventDefault();
+    isDragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    origTx = tx;
+    origTy = ty;
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    tx = origTx + (e.clientX - startX);
+    ty = origTy + (e.clientY - startY);
+    aplicarTransform(true);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    aplicarTransform(false);
+  });
+
+  function distTouch(t1, t2) {
+    const dx = t1.clientX - t2.clientX;
+    const dy = t1.clientY - t2.clientY;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  lbStage.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      pinchStartDist = distTouch(e.touches[0], e.touches[1]);
+      pinchStartScale = scale;
+      isDragging = false;
+      swipeActive = false;
+    } else if (e.touches.length === 1) {
+      const t = e.touches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+      if (scale > 1) {
+        isDragging = true;
+        startX = t.clientX;
+        startY = t.clientY;
+        origTx = tx;
+        origTy = ty;
+      } else {
+        swipeActive = true;
+      }
+    }
+  }, { passive: true });
+
+  lbStage.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && pinchStartDist > 0) {
+      e.preventDefault();
+      const d = distTouch(e.touches[0], e.touches[1]);
+      scale = Math.max(1, Math.min(3.5, pinchStartScale * (d / pinchStartDist)));
+      aplicarTransform(true);
+    } else if (e.touches.length === 1 && isDragging && scale > 1) {
+      e.preventDefault();
+      const t = e.touches[0];
+      tx = origTx + (t.clientX - startX);
+      ty = origTy + (t.clientY - startY);
+      aplicarTransform(true);
+    }
+  }, { passive: false });
+
+  lbStage.addEventListener('touchend', (e) => {
+    if (pinchStartDist > 0 && e.touches.length < 2) {
+      pinchStartDist = 0;
+      if (scale <= 1.05) resetarZoom();
+      else aplicarTransform(false);
+      return;
+    }
+    if (isDragging && e.touches.length === 0) {
+      isDragging = false;
+      aplicarTransform(false);
+      return;
+    }
+    if (swipeActive && e.changedTouches.length === 1) {
+      swipeActive = false;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2 && lbFotos.length > 1) {
+        if (dx < 0) mostrarFoto(lbIdx + 1);
+        else mostrarFoto(lbIdx - 1);
+        return;
+      }
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && e.target === lbImg) {
+        const now = Date.now();
+        if (now - lastTapTime < 300) {
+          if (scale > 1) resetarZoom();
+          else ajustarZoom(2);
+          lastTapTime = 0;
+        } else {
+          lastTapTime = now;
+        }
+      }
+    }
+  }, { passive: true });
+
+  document.addEventListener('keydown', (e) => {
+    if (modal.classList.contains('hidden')) return;
+    if (e.key === 'Escape') fecharLightboxPrevia();
+    else if (e.key === 'ArrowLeft' && lbFotos.length > 1) mostrarFoto(lbIdx - 1);
+    else if (e.key === 'ArrowRight' && lbFotos.length > 1) mostrarFoto(lbIdx + 1);
+    else if (e.key === '+' || e.key === '=') ajustarZoom(scale + 0.5);
+    else if (e.key === '-') ajustarZoom(scale - 0.5);
+  });
+})();
 
 // Controle de Abas no Preview (WhatsApp vs Redes Sociais vs Vitrine)
 function setPreviewTab(tab) {
@@ -2336,14 +2701,15 @@ function renderizarFotosExtrasVitrine() {
         Nenhuma foto adicional selecionada. O banner principal será a foto de destaque.
       </span>
     `;
+    renderizarPreviewGaleriaVitrine();
     return;
   }
 
   el.containerFotosExtrasVitrine.innerHTML = fotos.map((fotoPath, idx) => {
     const url = resolverUrlImagem(fotoPath);
     return `
-      <div class="relative w-16 h-16 rounded-xl border border-outline-variant/70 overflow-hidden group shadow-xs bg-surface-container-high flex items-center justify-center shrink-0">
-        <img src="${url}" alt="Foto adicional ${idx + 1}" class="max-w-full max-h-full object-contain p-1" onerror="tratarErroImagemGaleria(this, '${escapeHtml(fotoPath)}')">
+      <div class="relative w-16 h-16 aspect-square rounded-xl border border-outline-variant/70 overflow-hidden group shadow-xs bg-surface-container-high flex items-center justify-center shrink-0">
+        <img src="${url}" alt="Foto adicional ${idx + 1}" class="w-full h-full object-cover" onerror="tratarErroImagemGaleria(this, '${escapeHtml(fotoPath)}')">
         <button type="button" class="btn-remover-foto-extra absolute top-1 right-1 w-4 h-4 rounded-full bg-black/75 hover:bg-error text-white text-[10px] flex items-center justify-center transition-all shadow-xs z-10" data-index="${idx}" title="Remover foto">
           ✕
         </button>
@@ -2361,6 +2727,8 @@ function renderizarFotosExtrasVitrine() {
       }
     });
   });
+
+  renderizarPreviewGaleriaVitrine();
 }
 
 // Botão para adicionar fotos extras na Vitrine
@@ -4555,7 +4923,20 @@ if (el.modalGaleriaGrid) {
 if (el.inputUploadModalGaleria) {
   el.inputUploadModalGaleria.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
+    e.target.value = '';
     if (!file) return;
+
+    // Para fotos adicionais da Página de Oferta, abre o Editor de Recorte já pré-selecionado em 1:1
+    if (state.modalGaleriaModo === 'vitrine_extra') {
+      fecharModalSelecaoGaleria();
+      abrirEditorRecorte({
+        arquivoOuUrl: file,
+        modo: 'vitrine_extra',
+        aspectInicial: 1,
+      });
+      return;
+    }
+
     toast('Otimizando imagem para alta definição...', 'info');
     try {
       const blob = await comprimirImagem(file, { larguraMax: 1200, alvoKB: 300 });
@@ -4565,19 +4946,9 @@ if (el.inputUploadModalGaleria) {
 
       await carregarGaleriaFotos(true);
 
-      if (state.modalGaleriaModo === 'vitrine_extra') {
-        if (!Array.isArray(state.fotosExtrasVitrine)) state.fotosExtrasVitrine = [];
-        if (state.fotosExtrasVitrine.length < 4) {
-          state.fotosExtrasVitrine.push(caminhoFinal);
-          renderizarFotosExtrasVitrine();
-        }
-        fecharModalSelecaoGaleria();
-        toast('Foto adicionada à galeria e à oferta com sucesso!', 'success');
-      } else {
-        aplicarFotoGaleriaNoFormulario(caminhoFinal);
-        fecharModalSelecaoGaleria();
-        toast('Foto adicionada e aplicada ao cartão!', 'success');
-      }
+      aplicarFotoGaleriaNoFormulario(caminhoFinal);
+      fecharModalSelecaoGaleria();
+      toast('Foto adicionada e aplicada ao cartão!', 'success');
     } catch (err) {
       toast('Erro ao enviar foto: ' + err.message, 'error');
     }
@@ -4912,6 +5283,23 @@ async function aplicarRecorteConfirmado() {
 
       fecharEditorRecorte();
       await carregarGaleriaFotos(true);
+
+    } else if (editorContexto.modo === 'vitrine_extra') {
+      toast('Enviando foto 1:1 para a oferta...', 'info');
+      const caminho = `${state.user.id}/galeria-${Date.now()}-${slugAleatorio()}.jpg`;
+      const resUp = await uploadImagemOtimizada(blobFinal, caminho);
+      const caminhoFinal = resUp?.caminho || caminho;
+
+      await carregarGaleriaFotos(true);
+
+      if (!Array.isArray(state.fotosExtrasVitrine)) state.fotosExtrasVitrine = [];
+      if (state.fotosExtrasVitrine.length < 4 && !state.fotosExtrasVitrine.includes(caminhoFinal)) {
+        state.fotosExtrasVitrine.push(caminhoFinal);
+      }
+      renderizarFotosExtrasVitrine();
+      atualizarLivePreview();
+      fecharEditorRecorte();
+      toast('Foto 1:1 recortada e adicionada à oferta com sucesso!', 'success');
 
     } else if (editorContexto.modo === 'upload_galeria') {
       toast('Enviando foto recortada para a galeria...', 'info');

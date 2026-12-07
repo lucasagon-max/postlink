@@ -703,17 +703,27 @@ function paginaVitrine({ link, url, imagem, fotosGaleria = [], beneficios = [], 
     if (f && !todasFotos.includes(f)) todasFotos.push(f);
   }
 
+  const fotosJson = JSON.stringify(todasFotos).replace(/</g, '\\u003c');
+
   const galeriaHtml = todasFotos.length > 0
     ? `
       <div class="gallery-container">
-        <div class="hero-image-wrapper">
+        <div class="hero-image-wrapper" onclick="abrirLightbox(fotoAtualIndex)" role="button" tabindex="0" aria-label="Ampliar imagem da oferta" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirLightbox(fotoAtualIndex);}">
           <img id="main-product-img" src="${esc(todasFotos[0])}" alt="${tit}" class="hero-image">
           ${percentualDesconto > 0 ? `<span class="badge-discount">-${percentualDesconto}%</span>` : ''}
+          <button type="button" class="btn-zoom-lupa" onclick="event.stopPropagation(); abrirLightbox(fotoAtualIndex);" aria-label="Ampliar imagem" title="Ampliar imagem">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              <line x1="11" y1="8" x2="11" y2="14"></line>
+              <line x1="8" y1="11" x2="14" y2="11"></line>
+            </svg>
+          </button>
         </div>
         ${todasFotos.length > 1 ? `
           <div class="thumbnails-track">
             ${todasFotos.map((f, i) => `
-              <button type="button" class="thumb-btn ${i === 0 ? 'active' : ''}" onclick="selecionarFoto('${esc(f)}', this)" aria-label="Ver foto ${i + 1}">
+              <button type="button" class="thumb-btn ${i === 0 ? 'active' : ''}" onclick="selecionarFoto(${i}, this)" aria-label="Ver foto ${i + 1}">
                 <img src="${esc(f)}" alt="${tit} - Foto ${i + 1}">
               </button>
             `).join('')}
@@ -869,18 +879,54 @@ function paginaVitrine({ link, url, imagem, fotosGaleria = [], beneficios = [], 
     .hero-image-wrapper {
       position: relative;
       width: 100%;
-      aspect-ratio: 1.91 / 1;
+      aspect-ratio: 1 / 1;
       border-radius: 14px;
       overflow: hidden;
       background: #f1f5f9;
       border: 1px solid #e2e8f0;
+      cursor: zoom-in;
+      user-select: none;
     }
     .hero-image {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.2s ease, transform 0.25s ease;
+    }
+    .hero-image-wrapper:hover .hero-image {
+      transform: scale(1.015);
+    }
+    .btn-zoom-lupa {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(15, 23, 42, 0.72);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-in;
+      z-index: 3;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .btn-zoom-lupa:hover {
+      background: rgba(15, 23, 42, 0.9);
+      transform: scale(1.06);
+    }
+    .btn-zoom-lupa:active {
+      transform: scale(0.95);
+    }
+    .btn-zoom-lupa svg {
+      width: 19px;
+      height: 19px;
     }
     .badge-discount {
       position: absolute;
@@ -898,14 +944,15 @@ function paginaVitrine({ link, url, imagem, fotosGaleria = [], beneficios = [], 
     .thumbnails-track {
       display: flex;
       gap: 8px;
-      margin-top: 8px;
+      margin-top: 10px;
       overflow-x: auto;
       padding-bottom: 4px;
     }
     .thumb-btn {
-      width: 54px;
-      height: 40px;
-      border-radius: 8px;
+      width: 56px;
+      height: 56px;
+      aspect-ratio: 1 / 1;
+      border-radius: 10px;
       overflow: hidden;
       border: 2px solid #e2e8f0;
       background: #f1f5f9;
@@ -919,6 +966,194 @@ function paginaVitrine({ link, url, imagem, fotosGaleria = [], beneficios = [], 
       box-shadow: 0 0 0 2px rgba(0, 62, 128, 0.2);
     }
     .thumb-btn img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    /* Lightbox de Ampliação */
+    .lightbox-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(7, 11, 20, 0.94);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      touch-action: none;
+    }
+    .lightbox-overlay.open {
+      display: flex;
+      opacity: 1;
+    }
+    .lb-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      color: #ffffff;
+      z-index: 4;
+      flex-shrink: 0;
+    }
+    .lb-counter {
+      font-size: 13px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 5px 11px;
+      border-radius: 999px;
+      letter-spacing: 0.2px;
+    }
+    .lb-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .lb-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: 700;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .lb-btn:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+    .lb-btn:active {
+      transform: scale(0.94);
+    }
+    .lb-zoom-label {
+      min-width: 52px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0 10px;
+      transition: background 0.15s ease;
+    }
+    .lb-zoom-label:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    .lb-stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 12px 16px;
+    }
+    .lb-image-wrap {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .lb-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+      user-select: none;
+      -webkit-user-drag: none;
+      transform-origin: center center;
+      transition: transform 0.18s ease-out;
+      cursor: zoom-in;
+      will-change: transform;
+    }
+    .lb-img.dragging {
+      transition: none;
+      cursor: grabbing;
+    }
+    .lb-img.zoomed {
+      cursor: grab;
+    }
+    .lb-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(15, 23, 42, 0.7);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 4;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .lb-nav:hover {
+      background: rgba(15, 23, 42, 0.92);
+    }
+    .lb-nav:active {
+      transform: translateY(-50%) scale(0.94);
+    }
+    .lb-prev { left: 12px; }
+    .lb-next { right: 12px; }
+    .lb-footer {
+      padding: 10px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 4;
+      flex-shrink: 0;
+    }
+    .lb-hint {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.65);
+      text-align: center;
+    }
+    .lb-thumbs {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      max-width: 100%;
+      overflow-x: auto;
+      padding: 2px 4px;
+    }
+    .lb-thumb {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.08);
+      padding: 0;
+      cursor: pointer;
+      opacity: 0.6;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .lb-thumb.active {
+      opacity: 1;
+      border-color: #ffffff;
+      transform: scale(1.06);
+    }
+    .lb-thumb img {
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -1136,14 +1371,323 @@ function paginaVitrine({ link, url, imagem, fotosGaleria = [], beneficios = [], 
     </a>
   </footer>
 
+  ${todasFotos.length > 0 ? `
+  <div id="offer-lightbox" class="lightbox-overlay" role="dialog" aria-modal="true" aria-label="Visualizador de imagem ampliada">
+    <div class="lb-topbar">
+      <div id="lb-counter" class="lb-counter">1 / ${todasFotos.length}</div>
+      <div class="lb-actions">
+        <button type="button" class="lb-btn" id="lb-zoom-out" aria-label="Reduzir zoom" title="Reduzir zoom">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+        <button type="button" class="lb-zoom-label" id="lb-zoom-reset" title="Resetar zoom">100%</button>
+        <button type="button" class="lb-btn" id="lb-zoom-in" aria-label="Aumentar zoom" title="Aumentar zoom">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+        <button type="button" class="lb-btn" id="lb-close" aria-label="Fechar ampliação" title="Fechar (ESC)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="lb-stage" id="lb-stage">
+      ${todasFotos.length > 1 ? `
+        <button type="button" class="lb-nav lb-prev" id="lb-prev" aria-label="Foto anterior" title="Foto anterior">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        </button>
+      ` : ''}
+      <div class="lb-image-wrap" id="lb-image-wrap">
+        <img id="lb-img" class="lb-img" src="${esc(todasFotos[0])}" alt="${tit}">
+      </div>
+      ${todasFotos.length > 1 ? `
+        <button type="button" class="lb-nav lb-next" id="lb-next" aria-label="Próxima foto" title="Próxima foto">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+        </button>
+      ` : ''}
+    </div>
+
+    <div class="lb-footer">
+      ${todasFotos.length > 1 ? `
+        <div class="lb-thumbs" id="lb-thumbs">
+          ${todasFotos.map((f, i) => `
+            <button type="button" class="lb-thumb ${i === 0 ? 'active' : ''}" data-index="${i}" aria-label="Ir para foto ${i + 1}">
+              <img src="${esc(f)}" alt="${tit} - Miniatura ${i + 1}">
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+      <div class="lb-hint">Toque duas vezes ou use + / − para dar zoom${todasFotos.length > 1 ? ' · Deslize para trocar de foto' : ''}</div>
+    </div>
+  </div>
+  ` : ''}
+
   <script>
-    function selecionarFoto(url, btn) {
+    var FOTOS_OFERTA = ${fotosJson};
+    var fotoAtualIndex = 0;
+
+    function selecionarFoto(index, btn) {
+      if (!FOTOS_OFERTA.length) return;
+      var safeIdx = ((index % FOTOS_OFERTA.length) + FOTOS_OFERTA.length) % FOTOS_OFERTA.length;
+      fotoAtualIndex = safeIdx;
       var img = document.getElementById('main-product-img');
-      if (img) img.src = url;
+      if (img) img.src = FOTOS_OFERTA[safeIdx];
       var buttons = document.querySelectorAll('.thumb-btn');
-      buttons.forEach(function(b) { b.classList.remove('active'); });
-      if (btn) btn.classList.add('active');
+      buttons.forEach(function(b, i) { b.classList.toggle('active', i === safeIdx); });
     }
+
+    (function initLightbox() {
+      var overlay = document.getElementById('offer-lightbox');
+      var lbImg = document.getElementById('lb-img');
+      var lbStage = document.getElementById('lb-stage');
+      var lbWrap = document.getElementById('lb-image-wrap');
+      var lbCounter = document.getElementById('lb-counter');
+      var lbZoomLabel = document.getElementById('lb-zoom-reset');
+      var btnClose = document.getElementById('lb-close');
+      var btnPrev = document.getElementById('lb-prev');
+      var btnNext = document.getElementById('lb-next');
+      var btnZoomIn = document.getElementById('lb-zoom-in');
+      var btnZoomOut = document.getElementById('lb-zoom-out');
+      var lbThumbs = document.getElementById('lb-thumbs');
+
+      if (!overlay || !lbImg) {
+        window.abrirLightbox = function() {};
+        return;
+      }
+
+      var lbIndex = 0;
+      var scale = 1;
+      var tx = 0;
+      var ty = 0;
+      var isDragging = false;
+      var startX = 0;
+      var startY = 0;
+      var origTx = 0;
+      var origTy = 0;
+      var touchStartX = 0;
+      var touchStartY = 0;
+      var swipeActive = false;
+      var lastTapTime = 0;
+      var pinchStartDist = 0;
+      var pinchStartScale = 1;
+
+      function clampOffset() {
+        if (scale <= 1) {
+          tx = 0;
+          ty = 0;
+          return;
+        }
+        var maxX = (lbImg.clientWidth * (scale - 1)) / 2 + 40;
+        var maxY = (lbImg.clientHeight * (scale - 1)) / 2 + 40;
+        tx = Math.max(-maxX, Math.min(maxX, tx));
+        ty = Math.max(-maxY, Math.min(maxY, ty));
+      }
+
+      function aplicarTransform(semTransicao) {
+        clampOffset();
+        lbImg.classList.toggle('dragging', !!semTransicao);
+        lbImg.classList.toggle('zoomed', scale > 1);
+        lbImg.style.transform = 'translate3d(' + tx + 'px, ' + ty + 'px, 0) scale(' + scale + ')';
+        if (lbZoomLabel) lbZoomLabel.textContent = Math.round(scale * 100) + '%';
+      }
+
+      function resetarZoom() {
+        scale = 1;
+        tx = 0;
+        ty = 0;
+        aplicarTransform(false);
+      }
+
+      function ajustarZoom(novoScale) {
+        scale = Math.max(1, Math.min(3.5, Math.round(novoScale * 100) / 100));
+        if (scale <= 1.01) {
+          scale = 1;
+          tx = 0;
+          ty = 0;
+        }
+        aplicarTransform(false);
+      }
+
+      function mostrarFotoLb(idx) {
+        if (!FOTOS_OFERTA.length) return;
+        lbIndex = ((idx % FOTOS_OFERTA.length) + FOTOS_OFERTA.length) % FOTOS_OFERTA.length;
+        lbImg.src = FOTOS_OFERTA[lbIndex];
+        resetarZoom();
+        if (lbCounter) {
+          lbCounter.textContent = FOTOS_OFERTA.length > 1
+            ? (lbIndex + 1) + ' / ' + FOTOS_OFERTA.length
+            : '1 / 1';
+        }
+        if (lbThumbs) {
+          lbThumbs.querySelectorAll('.lb-thumb').forEach(function(t, i) {
+            t.classList.toggle('active', i === lbIndex);
+          });
+        }
+        selecionarFoto(lbIndex);
+      }
+
+      window.abrirLightbox = function(idx) {
+        if (!FOTOS_OFERTA.length) return;
+        mostrarFotoLb(typeof idx === 'number' ? idx : fotoAtualIndex);
+        overlay.classList.add('open');
+        document.body.style.overflow = 'hidden';
+      };
+
+      function fecharLightbox() {
+        overlay.classList.remove('open');
+        document.body.style.overflow = '';
+        resetarZoom();
+      }
+
+      if (btnClose) btnClose.addEventListener('click', fecharLightbox);
+      if (btnPrev) btnPrev.addEventListener('click', function(e) { e.stopPropagation(); mostrarFotoLb(lbIndex - 1); });
+      if (btnNext) btnNext.addEventListener('click', function(e) { e.stopPropagation(); mostrarFotoLb(lbIndex + 1); });
+      if (btnZoomIn) btnZoomIn.addEventListener('click', function(e) { e.stopPropagation(); ajustarZoom(scale + 0.5); });
+      if (btnZoomOut) btnZoomOut.addEventListener('click', function(e) { e.stopPropagation(); ajustarZoom(scale - 0.5); });
+      if (lbZoomLabel) lbZoomLabel.addEventListener('click', function(e) { e.stopPropagation(); resetarZoom(); });
+
+      if (lbThumbs) {
+        lbThumbs.addEventListener('click', function(e) {
+          var t = e.target.closest('.lb-thumb');
+          if (!t) return;
+          e.stopPropagation();
+          mostrarFotoLb(Number(t.dataset.index || 0));
+        });
+      }
+
+      if (lbStage) {
+        lbStage.addEventListener('click', function(e) {
+          if (e.target === lbStage || e.target === lbWrap) {
+            fecharLightbox();
+          }
+        });
+      }
+
+      lbImg.addEventListener('dblclick', function(e) {
+        e.stopPropagation();
+        if (scale > 1) {
+          resetarZoom();
+        } else {
+          ajustarZoom(2);
+        }
+      });
+
+      lbStage.addEventListener('wheel', function(e) {
+        if (!overlay.classList.contains('open')) return;
+        e.preventDefault();
+        var delta = e.deltaY < 0 ? 0.35 : -0.35;
+        ajustarZoom(scale + delta);
+      }, { passive: false });
+
+      // Arrastar com mouse quando ampliado
+      lbImg.addEventListener('mousedown', function(e) {
+        if (scale <= 1) return;
+        e.preventDefault();
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        origTx = tx;
+        origTy = ty;
+      });
+      window.addEventListener('mousemove', function(e) {
+        if (!isDragging) return;
+        tx = origTx + (e.clientX - startX);
+        ty = origTy + (e.clientY - startY);
+        aplicarTransform(true);
+      });
+      window.addEventListener('mouseup', function() {
+        if (!isDragging) return;
+        isDragging = false;
+        aplicarTransform(false);
+      });
+
+      // Gestos Touch: pinça, duplo toque, pan e swipe entre fotos
+      function distTouch(t1, t2) {
+        var dx = t1.clientX - t2.clientX;
+        var dy = t1.clientY - t2.clientY;
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+
+      lbStage.addEventListener('touchstart', function(e) {
+        if (e.touches.length === 2) {
+          pinchStartDist = distTouch(e.touches[0], e.touches[1]);
+          pinchStartScale = scale;
+          isDragging = false;
+          swipeActive = false;
+        } else if (e.touches.length === 1) {
+          var t = e.touches[0];
+          touchStartX = t.clientX;
+          touchStartY = t.clientY;
+          if (scale > 1) {
+            isDragging = true;
+            startX = t.clientX;
+            startY = t.clientY;
+            origTx = tx;
+            origTy = ty;
+          } else {
+            swipeActive = true;
+          }
+        }
+      }, { passive: true });
+
+      lbStage.addEventListener('touchmove', function(e) {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          var d = distTouch(e.touches[0], e.touches[1]);
+          scale = Math.max(1, Math.min(3.5, pinchStartScale * (d / pinchStartDist)));
+          aplicarTransform(true);
+        } else if (e.touches.length === 1 && isDragging && scale > 1) {
+          e.preventDefault();
+          var t = e.touches[0];
+          tx = origTx + (t.clientX - startX);
+          ty = origTy + (t.clientY - startY);
+          aplicarTransform(true);
+        }
+      }, { passive: false });
+
+      lbStage.addEventListener('touchend', function(e) {
+        if (pinchStartDist > 0 && e.touches.length < 2) {
+          pinchStartDist = 0;
+          if (scale <= 1.05) resetarZoom();
+          else aplicarTransform(false);
+          return;
+        }
+        if (isDragging && e.touches.length === 0) {
+          isDragging = false;
+          aplicarTransform(false);
+          return;
+        }
+        if (swipeActive && e.changedTouches.length === 1) {
+          swipeActive = false;
+          var t = e.changedTouches[0];
+          var dx = t.clientX - touchStartX;
+          var dy = t.clientY - touchStartY;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2 && FOTOS_OFERTA.length > 1) {
+            if (dx < 0) mostrarFotoLb(lbIndex + 1);
+            else mostrarFotoLb(lbIndex - 1);
+            return;
+          }
+          // Duplo toque na imagem para zoom
+          if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && e.target === lbImg) {
+            var now = Date.now();
+            if (now - lastTapTime < 300) {
+              if (scale > 1) resetarZoom();
+              else ajustarZoom(2);
+              lastTapTime = 0;
+            } else {
+              lastTapTime = now;
+            }
+          }
+        }
+      }, { passive: true });
+
+      document.addEventListener('keydown', function(e) {
+        if (!overlay.classList.contains('open')) return;
+        if (e.key === 'Escape') fecharLightbox();
+        else if (e.key === 'ArrowLeft' && FOTOS_OFERTA.length > 1) mostrarFotoLb(lbIndex - 1);
+        else if (e.key === 'ArrowRight' && FOTOS_OFERTA.length > 1) mostrarFotoLb(lbIndex + 1);
+        else if (e.key === '+' || e.key === '=') ajustarZoom(scale + 0.5);
+        else if (e.key === '-') ajustarZoom(scale - 0.5);
+      });
+    })();
 
     function irParaDestino(e, urlDestino, linkId) {
       try {
